@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Schlüsselkasten</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f3eee2;
+    --card:#fffdf8;
+    --ink:#2a2620;
+    --ink-soft:#6f685c;
+    --line:#e3dccb;
+    --brass:#b07d2b;
+    --brass-deep:#8a5f1c;
+    --espresso:#26211a;
+    --danger:#b23b2e;
+    --ok:#4f7a3f;
+    --shadow:0 2px 10px rgba(40,33,26,.08);
+    --shadow-lg:0 8px 28px rgba(40,33,26,.16);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    font-size:17px;line-height:1.45;-webkit-text-size-adjust:100%}
+  h1,h2,h3{font-family:"Fraunces",Georgia,serif;font-weight:600;letter-spacing:.2px;margin:0}
+  button{font-family:inherit;font-size:1rem;cursor:pointer}
+  input,textarea{font-family:inherit;font-size:1rem}
+
+  header{position:sticky;top:0;z-index:30;background:var(--espresso);color:#f5efe2;
+    padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;display:flex;align-items:center;
+    justify-content:space-between;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  header .brand{display:flex;align-items:center;gap:10px}
+  header .logo{font-size:1.45rem;line-height:1}
+  header h1{color:#f0c878;font-size:1.32rem}
+  header .gear{background:rgba(255,255,255,.08);border:none;color:#f5efe2;width:42px;height:42px;
+    border-radius:12px;font-size:1.25rem;display:flex;align-items:center;justify-content:center}
+  header .gear:active{background:rgba(255,255,255,.18)}
+
+  main{padding:16px 16px 110px;max-width:760px;margin:0 auto}
+  .view{display:none;animation:fade .25s ease}
+  .view.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .lead{color:var(--ink-soft);font-size:.95rem;margin:2px 0 16px}
+
+  .btn{border:none;border-radius:14px;padding:15px 18px;font-weight:600;width:100%;
+    display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .08s}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:var(--brass);color:#fff;box-shadow:var(--shadow)}
+  .btn-primary:active{background:var(--brass-deep)}
+  .btn-ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+  .btn-danger{background:#fbecea;color:var(--danger);border:1.5px solid #f0cdc8}
+  .btn-row{display:flex;gap:10px;margin-top:14px}
+  .btn-row .btn{width:auto;flex:1}
+
+  /* collection grid */
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+  @media(min-width:560px){.grid{grid-template-columns:repeat(3,1fr)}}
+  .keycard{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;
+    box-shadow:var(--shadow);text-align:left;padding:0}
+  .keycard .thumbwrap{aspect-ratio:1/1;background:#efe8d8;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .keycard img{width:100%;height:100%;object-fit:cover;display:block}
+  .keycard .meta{padding:10px 12px}
+  .keycard .nm{font-weight:600;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .keycard .sub{color:var(--ink-soft);font-size:.8rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .empty{text-align:center;padding:46px 18px;color:var(--ink-soft)}
+  .empty .ico{font-size:3rem;opacity:.55}
+  .empty h3{margin:12px 0 6px;color:var(--ink)}
+
+  /* photo picker */
+  .picker{margin-top:16px}
+  .dropzone{border:2px dashed var(--line);border-radius:18px;background:var(--card);
+    padding:30px 16px;text-align:center;color:var(--ink-soft)}
+  .dropzone .ico{font-size:2.6rem;opacity:.6}
+  .preview{position:relative;border-radius:18px;overflow:hidden;background:#000;box-shadow:var(--shadow)}
+  .preview img{width:100%;display:block;max-height:46vh;object-fit:contain;background:#1a1712}
+  .preview .change{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;
+    border:none;border-radius:10px;padding:9px 12px;font-size:.85rem}
+  .hidden-file{display:none}
+
+  .field{margin-top:14px}
+  .field label{display:block;font-size:.82rem;color:var(--ink-soft);margin-bottom:6px;font-weight:600;letter-spacing:.3px}
+  .field input,.field textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;
+    padding:13px 14px;background:var(--card);color:var(--ink)}
+  .field textarea{min-height:70px;resize:vertical}
+  .field input:focus,.field textarea:focus{outline:none;border-color:var(--brass)}
+
+  .ai-box{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .ai-box .tag{display:inline-block;background:#f4ead4;color:var(--brass-deep);font-size:.72rem;
+    font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.4px;text-transform:uppercase}
+  .ai-box dl{margin:10px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:.9rem}
+  .ai-box dt{color:var(--ink-soft);font-weight:600}
+  .ai-box dd{margin:0}
+
+  /* results */
+  .result{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;
+    display:flex;gap:12px;align-items:center;margin-top:12px;box-shadow:var(--shadow);width:100%;text-align:left}
+  .result .rthumb{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#efe8d8;flex:none}
+  .result .rmeta{flex:1;min-width:0}
+  .result .rnm{font-weight:600}
+  .result .rwhy{font-size:.84rem;color:var(--ink-soft);margin-top:2px}
+  .conf{margin-top:7px;height:7px;border-radius:99px;background:#eadfc8;overflow:hidden}
+  .conf > i{display:block;height:100%;background:var(--brass)}
+  .conf-label{font-size:.74rem;color:var(--brass-deep);font-weight:700;margin-top:4px}
+
+  .notice{background:#fbf3e0;border:1px solid #ecdcb6;border-radius:12px;padding:11px 13px;
+    font-size:.82rem;color:#7a5d1c;margin-top:16px;line-height:1.4}
+  .errbox{background:#fbecea;border:1px solid #f0cdc8;border-radius:12px;padding:12px 14px;
+    color:var(--danger);font-size:.86rem;margin-top:14px;white-space:pre-wrap;word-break:break-word}
+
+  /* spinner */
+  .spin{display:inline-block;width:18px;height:18px;border:2.5px solid rgba(255,255,255,.45);
+    border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite}
+  .spin.dark{border-color:rgba(176,125,43,.3);border-top-color:var(--brass)}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .loading{display:flex;align-items:center;gap:12px;justify-content:center;padding:26px;color:var(--ink-soft)}
+
+  /* bottom nav */
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);
+    border-top:1px solid var(--line);display:flex;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+  nav.tabs button{flex:1;background:none;border:none;padding:8px 4px;border-radius:12px;
+    display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink-soft);font-size:.72rem;font-weight:600}
+  nav.tabs button .ti{font-size:1.4rem;line-height:1}
+  nav.tabs button.on{color:var(--brass-deep)}
+
+  /* overlay (settings / detail / confirm) */
+  .overlay{position:fixed;inset:0;z-index:50;background:rgba(30,25,18,.45);
+    display:none;align-items:flex-end;justify-content:center}
+  .overlay.open{display:flex}
+  .sheet{background:var(--paper);width:100%;max-width:760px;max-height:92vh;overflow-y:auto;
+    border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 22px);
+    box-shadow:var(--shadow-lg);animation:slideup .28s ease}
+  @keyframes slideup{from{transform:translateY(100%)}to{transform:none}}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .sheet-head h2{font-size:1.3rem}
+  .sheet-head .x{background:var(--card);border:1px solid var(--line);width:38px;height:38px;
+    border-radius:11px;font-size:1.1rem;color:var(--ink-soft)}
+
+  .detail-photo{width:100%;border-radius:16px;background:#1a1712;max-height:48vh;object-fit:contain;margin-top:8px}
+  .detail-note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+  .detail-note .lbl{font-size:.74rem;color:var(--ink-soft);font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+
+  .setrow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-top:12px}
+  .setrow label{display:block;font-size:.8rem;color:var(--ink-soft);font-weight:600;margin-bottom:6px}
+  .setrow input{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--paper)}
+  .setrow input:focus{outline:none;border-color:var(--brass)}
+  .setrow .hint{font-size:.74rem;color:var(--ink-soft);margin-top:6px;line-height:1.35}
+  .changelog{margin-top:10px}
+  .changelog .ver{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.86rem}
+  .changelog .ver b{color:var(--brass-deep);flex:none}
+  .statline{font-size:.82rem;color:var(--ink-soft);margin-top:10px}
+  .bar{height:8px;border-radius:99px;background:#eadfc8;overflow:hidden;margin-top:5px}
+  .bar > i{display:block;height:100%;background:var(--brass)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="logo">🗝️</span>
+    <h1>Schlüsselkasten</h1>
+  </div>
+  <button class="gear" id="gearBtn" aria-label="Einstellungen">⚙️</button>
+</header>
+
+<main>
+  <!-- COLLECTION -->
+  <section class="view active" id="view-collection">
+    <button class="btn btn-primary" id="addBtn">＋ Schlüssel hinzufügen</button>
+    <div id="collectionBody"></div>
+  </section>
+
+  <!-- ADD -->
+  <section class="view" id="view-add">
+    <h2>Neuer Schlüssel</h2>
+    <p class="lead">Schlüssel flach von oben fotografieren, am besten auf einfarbigem Untergrund.</p>
+    <div class="picker">
+      <div class="dropzone" id="addDrop">
+        <div class="ico">📷</div>
+        <div style="margin-top:8px;font-weight:600;color:var(--ink)">Foto aufnehmen oder wählen</div>
+      </div>
+      <input type="file" accept="image/*" capture="environment" class="hidden-file" id="addFile">
+    </div>
+    <div id="addAiBox"></div>
+    <div class="field"><label>Name / Bezeichnung</label>
+      <input type="text" id="addName" placeholder="z.B. Schuppen hinten, Oma Wohnung …"></div>
+    <div class="field"><label>Notiz (optional)</label>
+      <textarea id="addNote" placeholder="Fundort, Vermutung, Datum …"></textarea></div>
+    <div id="addErr"></div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="addCancel">Abbrechen</button>
+      <button class="btn btn-primary" id="addSave" disabled>Speichern</button>
+    </div>
+  </section>
+
+  <!-- IDENTIFY -->
+  <section class="view" id="view-identify">
+    <h2>Schlüssel identifizieren</h2>
+    <p class="lead">Unbekannten Schlüssel fotografieren – ich vergleiche ihn mit deiner Sammlung.</p>
+    <div class="picker">
+      <div class="dropzone" id="idDrop">
+        <div class="ico">🔍</div>
+        <div style="margin-top:8px;font-weight:600;color:var(--ink)">Foto des unbekannten Schlüssels</div>
+      </div>
+      <input type="file" accept="image/*" capture="environment" class="hidden-file" id="idFile">
+    </div>
+    <div id="idAction"></div>
+    <div id="idResults"></div>
+    <div id="idErr"></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button id="tab-collection" class="on" data-view="collection"><span class="ti">🗄️</span>Sammlung</button>
+  <button id="tab-identify" data-view="identify"><span class="ti">🔍</span>Identifizieren</button>
+</nav>
+
+<!-- DETAIL OVERLAY -->
+<div class="overlay" id="detailOverlay">
+  <div class="sheet" id="detailSheet"></div>
+</div>
+
+<!-- SETTINGS OVERLAY -->
+<div class="overlay" id="settingsOverlay">
+  <div class="sheet">
+    <div class="sheet-head"><h2>Einstellungen</h2><button class="x" id="setClose">✕</button></div>
+
+    <div class="setrow">
+      <label>Anthropic API-Schlüssel</label>
+      <input type="password" id="setKey" placeholder="sk-ant-…" autocomplete="off">
+      <div class="hint">Wird nur lokal auf diesem Gerät gespeichert, nie im Code.</div>
+    </div>
+    <div class="setrow">
+      <label>Worker-URL (Proxy)</label>
+      <input type="text" id="setWorker" placeholder="https://…workers.dev/">
+      <div class="hint">Dein vorhandener Lagerfeld-Proxy leitet die KI-Anfragen weiter.</div>
+    </div>
+    <div class="setrow">
+      <label>KI-Modell</label>
+      <input type="text" id="setModel" placeholder="claude-sonnet-4-5-20250929">
+    </div>
+    <button class="btn btn-ghost" id="testBtn" style="margin-top:14px">🔌 Verbindung testen</button>
+    <div id="testResult"></div>
+
+    <div class="setrow" style="margin-top:18px">
+      <label>Speicher</label>
+      <div class="statline" id="statKeys">–</div>
+      <div class="bar"><i id="statBar" style="width:0%"></i></div>
+      <div class="statline" id="statBytes">–</div>
+    </div>
+
+    <h3 style="margin-top:22px;font-size:1.05rem">Versionsverlauf</h3>
+    <div class="changelog" id="changelog"></div>
+  </div>
+</div>
+
+<!-- CONFIRM OVERLAY -->
+<div class="overlay" id="confirmOverlay">
+  <div class="sheet" style="max-width:420px">
+    <h3 id="confirmTitle" style="font-size:1.15rem">Löschen?</h3>
+    <p class="lead" id="confirmText" style="margin-top:8px"></p>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="confirmNo">Abbrechen</button>
+      <button class="btn btn-danger" id="confirmYes">Löschen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== Schlüsselkasten – Prototyp =====
+   Architektur: Single-File index.html, GitHub Pages, KI via Cloudflare-Worker-Proxy → Anthropic API.
+   Daten: localStorage (lokal-only in dieser Version). */
+
+var APP_VERSION = "v1";
+var CHANGELOG = [
+  { v: "v1", t: "Erstversion: Sammlung anlegen, Foto + KI-Analyse, Schlüssel gegen Sammlung identifizieren." }
+];
+
+var K_KEYS   = "kk_keys_v1";    // Metadaten + KI-Beschreibung
+var K_PHOTOS = "kk_photos_v1";  // id -> komprimiertes Bild (dataURL)
+var K_SET    = "kk_settings_v1";
+
+var DEFAULT_WORKER = "https://lagerfeld-proxy.hengsthansen.workers.dev/";
+var DEFAULT_MODEL  = "claude-sonnet-4-5-20250929";
+
+var recognition = null; // (Konvention aus Lagerfeld – Sprachsteuerung hier nicht aktiv)
+
+/* ---------- Storage helpers ---------- */
+function loadKeys(){ try{ return JSON.parse(localStorage.getItem(K_KEYS) || "[]"); }catch(e){ return []; } }
+function saveKeys(a){ localStorage.setItem(K_KEYS, JSON.stringify(a)); }
+function loadPhotos(){ try{ return JSON.parse(localStorage.getItem(K_PHOTOS) || "{}"); }catch(e){ return {}; } }
+function savePhotos(o){ localStorage.setItem(K_PHOTOS, JSON.stringify(o)); }
+function loadSettings(){
+  var d = { apiKey:"", workerUrl:DEFAULT_WORKER, model:DEFAULT_MODEL };
+  try{ return Object.assign(d, JSON.parse(localStorage.getItem(K_SET) || "{}")); }catch(e){ return d; }
+}
+function saveSettings(s){ localStorage.setItem(K_SET, JSON.stringify(s)); }
+
+/* ---------- Utility ---------- */
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s){ return (s==null?"":String(s)).replace(/[&<>"]/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+function byId(id){ return document.getElementById(id); }
+
+/* ---------- Image compression ---------- */
+function compressImage(file, maxEdge, quality){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var w = img.width, h = img.height;
+        var scale = Math.min(1, maxEdge / Math.max(w, h));
+        var cw = Math.round(w * scale), ch = Math.round(h * scale);
+        var c = document.createElement("canvas");
+        c.width = cw; c.height = ch;
+        c.getContext("2d").drawImage(img, 0, 0, cw, ch);
+        resolve(c.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = function(){ reject(new Error("Bild konnte nicht gelesen werden.")); };
+      img.src = reader.result;
+    };
+    reader.onerror = function(){ reject(new Error("Datei konnte nicht gelesen werden.")); };
+    reader.readAsDataURL(file);
+  });
+}
+function dataUrlToBase64(d){ var i = d.indexOf(","); return i>=0 ? d.slice(i+1) : d; }
+
+/* ---------- Anthropic API via Worker ---------- */
+function callClaude(opts){
+  // opts: { system, userText, imageDataUrl(optional), maxTokens }
+  var s = loadSettings();
+  if(!s.apiKey){ return Promise.reject(new Error("Kein API-Schlüssel hinterlegt. Bitte in den Einstellungen (⚙️) eintragen.")); }
+  if(!s.workerUrl){ return Promise.reject(new Error("Keine Worker-URL hinterlegt.")); }
+
+  var content = [];
+  if(opts.imageDataUrl){
+    content.push({ type:"image", source:{ type:"base64", media_type:"image/jpeg", data: dataUrlToBase64(opts.imageDataUrl) } });
+  }
+  content.push({ type:"text", text: opts.userText });
+
+  var body = {
+    model: s.model || DEFAULT_MODEL,
+    max_tokens: opts.maxTokens || 700,
+    messages: [{ role:"user", content: content }]
+  };
+  if(opts.system){ body.system = opts.system; }
+
+  return fetch(s.workerUrl, {
+    method:"POST",
+    headers:{
+      "content-type":"application/json",
+      "x-api-key": s.apiKey,
+      "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true"
+    },
+    body: JSON.stringify(body)
+  }).then(function(res){
+    return res.text().then(function(txt){
+      if(!res.ok){ throw new Error("Server-Fehler " + res.status + ":\n" + txt.slice(0,400)); }
+      var data;
+      try{ data = JSON.parse(txt); }catch(e){ throw new Error("Antwort nicht lesbar:\n" + txt.slice(0,300)); }
+      if(data.error){ throw new Error("API-Fehler: " + (data.error.message || JSON.stringify(data.error))); }
+      var parts = (data.content || []).filter(function(b){ return b.type === "text"; }).map(function(b){ return b.text; });
+      return parts.join("\n").trim();
+    });
+  });
+}
+
+/* Robustes JSON aus Modell-Antwort ziehen */
+function extractJson(text){
+  if(!text) return null;
+  var t = text.replace(/```json/gi, "```").split("```").join("").trim();
+  var startObj = t.indexOf("{"), startArr = t.indexOf("[");
+  var start = -1, openCh, closeCh;
+  if(startArr !== -1 && (startObj === -1 || startArr < startObj)){ start = startArr; openCh="["; closeCh="]"; }
+  else if(startObj !== -1){ start = startObj; openCh="{"; closeCh="}"; }
+  if(start === -1) return null;
+  var end = t.lastIndexOf(closeCh);
+  if(end <= start) return null;
+  try{ return JSON.parse(t.slice(start, end+1)); }catch(e){ return null; }
+}
+
+/* ---------- View switching ---------- */
+function showView(name){
+  ["collection","add","identify"].forEach(function(v){
+    byId("view-"+v).classList.toggle("active", v===name);
+  });
+  byId("tab-collection").classList.toggle("on", name==="collection");
+  byId("tab-identify").classList.toggle("on", name==="identify");
+  window.scrollTo(0,0);
+}
+
+/* ---------- Collection rendering ---------- */
+function renderCollection(){
+  var keys = loadKeys();
+  var photos = loadPhotos();
+  var body = byId("collectionBody");
+  if(keys.length === 0){
+    body.innerHTML =
+      '<div class="empty"><div class="ico">🗝️</div>'+
+      '<h3>Noch keine Schlüssel</h3>'+
+      '<p>Füge deinen ersten Schlüssel mit Foto hinzu. Je mehr du erfasst, desto besser klappt später das Identifizieren.</p></div>';
+    return;
+  }
+  keys.sort(function(a,b){ return (b.createdAt||0)-(a.createdAt||0); });
+  var html = '<div class="grid">';
+  keys.forEach(function(k){
+    var ph = photos[k.id] || "";
+    var typ = (k.ai && k.ai.typ) ? k.ai.typ : "Schlüssel";
+    html += '<button class="keycard" onclick="openDetail(\''+k.id+'\')">'+
+      '<div class="thumbwrap">'+(ph?'<img src="'+ph+'" alt="">':'<span style="font-size:2rem">🗝️</span>')+'</div>'+
+      '<div class="meta"><div class="nm">'+esc(k.name||"Ohne Namen")+'</div>'+
+      '<div class="sub">'+esc(typ)+'</div></div></button>';
+  });
+  html += '</div>';
+  body.innerHTML = html;
+}
+
+/* ---------- AI: analyse a key photo ---------- */
+function analyseKey(imageDataUrl){
+  var system =
+    "Du bist Experte für Schlüssel. Beschreibe den abgebildeten Schlüssel knapp und strukturiert für eine Wiedererkennungs-Datenbank. "+
+    "Antworte AUSSCHLIESSLICH mit einem JSON-Objekt mit genau diesen Feldern: "+
+    "typ (z.B. Zylinderschlüssel, Buntbartschlüssel, Möbel-/Schrankschlüssel, Vorhängeschloss-Schlüssel, Autoschlüssel, unbekannt), "+
+    "material_farbe, kopf_form (Form der Reide/des Griffs), "+
+    "bart (Einschnitte/Zackenprofil so genau wie sichtbar beschreiben), "+
+    "praegung (exakt abgelesene Gravuren, Hersteller oder Nummern; sonst 'keine erkennbar'), "+
+    "besonderheiten. Keine Einleitung, keine Erklärung, nur das JSON.";
+  return callClaude({ system:system, userText:"Analysiere diesen Schlüssel.", imageDataUrl:imageDataUrl, maxTokens:600 })
+    .then(function(txt){
+      var obj = extractJson(txt);
+      if(!obj){ throw new Error("Antwort der KI war nicht im erwarteten Format."); }
+      return obj;
+    });
+}
+function renderAiBox(ai){
+  if(!ai) return "";
+  function row(label, val){ if(!val) return ""; return '<dt>'+label+'</dt><dd>'+esc(val)+'</dd>'; }
+  return '<div class="ai-box"><span class="tag">KI-Analyse</span><dl>'+
+    row("Typ", ai.typ)+
+    row("Farbe/Material", ai.material_farbe)+
+    row("Kopf/Reide", ai.kopf_form)+
+    row("Bart", ai.bart)+
+    row("Prägung", ai.praegung)+
+    row("Besonderes", ai.besonderheiten)+
+    '</dl></div>';
+}
+
+/* ---------- ADD flow ---------- */
+var addState = { photo:null, ai:null, analyzing:false };
+function resetAdd(){
+  addState = { photo:null, ai:null, analyzing:false };
+  byId("addName").value = "";
+  byId("addNote").value = "";
+  byId("addErr").innerHTML = "";
+  byId("addAiBox").innerHTML = "";
+  renderAddPicker();
+  byId("addSave").disabled = true;
+}
+function renderAddPicker(){
+  var drop = byId("addDrop");
+  if(addState.photo){
+    drop.outerHTML =
+      '<div class="preview" id="addDrop"><img src="'+addState.photo+'" alt="">'+
+      '<button class="change" onclick="byId(\'addFile\').click()">Foto ändern</button></div>';
+  }else{
+    drop.outerHTML =
+      '<div class="dropzone" id="addDrop"><div class="ico">📷</div>'+
+      '<div style="margin-top:8px;font-weight:600;color:var(--ink)">Foto aufnehmen oder wählen</div></div>';
+    byId("addDrop").onclick = function(){ byId("addFile").click(); };
+  }
+}
+function onAddFile(e){
+  var f = e.target.files && e.target.files[0];
+  if(!f) return;
+  byId("addErr").innerHTML = "";
+  compressImage(f, 1024, 0.72).then(function(dataUrl){
+    addState.photo = dataUrl;
+    addState.ai = null;
+    renderAddPicker();
+    byId("addSave").disabled = false;
+    // KI-Analyse automatisch versuchen (falls Key vorhanden)
+    var s = loadSettings();
+    if(s.apiKey){
+      addState.analyzing = true;
+      byId("addAiBox").innerHTML = '<div class="ai-box"><div class="loading"><span class="spin dark"></span> KI analysiert das Schlüsselprofil …</div></div>';
+      analyseKey(dataUrl).then(function(ai){
+        addState.ai = ai; addState.analyzing = false;
+        byId("addAiBox").innerHTML = renderAiBox(ai);
+      }).catch(function(err){
+        addState.analyzing = false;
+        byId("addAiBox").innerHTML = '<div class="errbox">KI-Analyse fehlgeschlagen: '+esc(err.message)+'\n\nDu kannst trotzdem speichern (ohne Analyse).</div>';
+      });
+    }else{
+      byId("addAiBox").innerHTML = '<div class="notice">Kein API-Schlüssel hinterlegt – der Schlüssel wird ohne KI-Analyse gespeichert. Für die Identifizierung später bitte in den Einstellungen (⚙️) einen Schlüssel eintragen.</div>';
+    }
+  }).catch(function(err){
+    byId("addErr").innerHTML = '<div class="errbox">'+esc(err.message)+'</div>';
+  });
+  e.target.value = "";
+}
+function saveNewKey(){
+  if(!addState.photo){ return; }
+  if(addState.analyzing){ byId("addErr").innerHTML = '<div class="notice">Analyse läuft noch – kurz warten oder ohne Analyse speichern.</div>'; }
+  var keys = loadKeys();
+  var photos = loadPhotos();
+  var id = uid();
+  var name = byId("addName").value.trim();
+  keys.push({ id:id, name:name, note:byId("addNote").value.trim(), ai:addState.ai, createdAt:Date.now() });
+  photos[id] = addState.photo;
+  try{
+    savePhotos(photos);
+    saveKeys(keys);
+  }catch(e){
+    byId("addErr").innerHTML = '<div class="errbox">Speicher voll (localStorage-Limit). Lösche ein paar Einträge oder wir lagern Bilder später in die Cloud aus.</div>';
+    return;
+  }
+  resetAdd();
+  renderCollection();
+  showView("collection");
+}
+
+/* ---------- IDENTIFY flow ---------- */
+var idState = { photo:null, running:false };
+function resetIdentify(){
+  idState = { photo:null, running:false };
+  byId("idAction").innerHTML = "";
+  byId("idResults").innerHTML = "";
+  byId("idErr").innerHTML = "";
+  renderIdPicker();
+}
+function renderIdPicker(){
+  var drop = byId("idDrop");
+  if(idState.photo){
+    drop.outerHTML =
+      '<div class="preview" id="idDrop"><img src="'+idState.photo+'" alt="">'+
+      '<button class="change" onclick="byId(\'idFile\').click()">Foto ändern</button></div>';
+    byId("idAction").innerHTML = '<button class="btn btn-primary" id="matchBtn" style="margin-top:16px">🔍 Mit Sammlung abgleichen</button>';
+    byId("matchBtn").onclick = runMatch;
+  }else{
+    drop.outerHTML =
+      '<div class="dropzone" id="idDrop"><div class="ico">🔍</div>'+
+      '<div style="margin-top:8px;font-weight:600;color:var(--ink)">Foto des unbekannten Schlüssels</div></div>';
+    byId("idDrop").onclick = function(){ byId("idFile").click(); };
+    byId("idAction").innerHTML = "";
+  }
+}
+function onIdFile(e){
+  var f = e.target.files && e.target.files[0];
+  if(!f) return;
+  byId("idErr").innerHTML = "";
+  byId("idResults").innerHTML = "";
+  compressImage(f, 1024, 0.72).then(function(dataUrl){
+    idState.photo = dataUrl;
+    renderIdPicker();
+  }).catch(function(err){
+    byId("idErr").innerHTML = '<div class="errbox">'+esc(err.message)+'</div>';
+  });
+  e.target.value = "";
+}
+function runMatch(){
+  if(idState.running || !idState.photo) return;
+  var keys = loadKeys();
+  var withAi = keys.filter(function(k){ return k.ai; });
+  byId("idErr").innerHTML = "";
+  if(keys.length === 0){
+    byId("idResults").innerHTML = '<div class="notice">Deine Sammlung ist noch leer. Lege zuerst ein paar Schlüssel an.</div>';
+    return;
+  }
+  if(withAi.length === 0){
+    byId("idResults").innerHTML = '<div class="notice">Es gibt zwar Schlüssel, aber keiner hat eine KI-Analyse. Öffne sie einzeln und tippe „Analyse nachholen".</div>';
+    return;
+  }
+  idState.running = true;
+  byId("idResults").innerHTML = '<div class="loading"><span class="spin dark"></span> Vergleiche mit '+withAi.length+' erfassten Schlüsseln …</div>';
+
+  var list = withAi.map(function(k){
+    return { id:k.id, name:k.name||"(ohne Namen)", beschreibung:k.ai };
+  });
+  var system =
+    "Du vergleichst einen unbekannten Schlüssel (Bild) mit bereits erfassten Schlüsseln (als JSON mit Beschreibungen). "+
+    "Finde die wahrscheinlichsten Übereinstimmungen. Gewichte vor allem Bart/Einschnitte und Prägung; Typ, Farbe und Kopfform als Zusatz. "+
+    "Antworte AUSSCHLIESSLICH mit einem JSON-Array (höchstens 3 Einträge), je Objekt: "+
+    "{\"id\": <id>, \"name\": <name>, \"confidence\": <0-100>, \"begruendung\": <ein kurzer Satz>}. "+
+    "Sortiere absteigend nach confidence. Wenn nichts plausibel passt, antworte mit []. Keine weiteren Texte.";
+  var userText = "Oben das Bild des unbekannten Schlüssels.\nHier die erfassten Schlüssel:\n" + JSON.stringify(list);
+
+  callClaude({ system:system, userText:userText, imageDataUrl:idState.photo, maxTokens:700 })
+    .then(function(txt){
+      idState.running = false;
+      var arr = extractJson(txt);
+      renderMatchResults(arr);
+    })
+    .catch(function(err){
+      idState.running = false;
+      byId("idResults").innerHTML = "";
+      byId("idErr").innerHTML = '<div class="errbox">Abgleich fehlgeschlagen: '+esc(err.message)+'</div>';
+    });
+}
+function renderMatchResults(arr){
+  var photos = loadPhotos();
+  var keysById = {};
+  loadKeys().forEach(function(k){ keysById[k.id] = k; });
+  var out = "";
+  if(!arr || !arr.length){
+    out = '<div class="notice">Kein überzeugender Treffer in deiner Sammlung. Möglich, dass dieser Schlüssel noch nicht erfasst ist – du kannst ihn über „Hinzufügen" aufnehmen.</div>';
+  }else{
+    out = '<h3 style="margin-top:18px;font-size:1.05rem">Mögliche Treffer</h3>';
+    arr.forEach(function(r){
+      var k = keysById[r.id];
+      var ph = (k && photos[r.id]) ? photos[r.id] : "";
+      var nm = (k && k.name) ? k.name : (r.name || "Unbekannt");
+      var conf = Math.max(0, Math.min(100, Math.round(r.confidence||0)));
+      out += '<button class="result" onclick="openDetail(\''+(r.id||"")+'\')">'+
+        (ph?'<img class="rthumb" src="'+ph+'" alt="">':'<div class="rthumb" style="display:flex;align-items:center;justify-content:center;font-size:1.4rem">🗝️</div>')+
+        '<div class="rmeta"><div class="rnm">'+esc(nm)+'</div>'+
+        '<div class="rwhy">'+esc(r.begruendung||"")+'</div>'+
+        '<div class="conf"><i style="width:'+conf+'%"></i></div>'+
+        '<div class="conf-label">'+conf+'% Übereinstimmung</div></div></button>';
+    });
+  }
+  out += '<div class="notice">⚠️ KI-Schätzung anhand sichtbarer Merkmale – keine Garantie. Fast identische Schlüssel, die sich nur in feinen Frästiefen unterscheiden, lassen sich per Foto nicht sicher trennen. Im Zweifel am echten Schloss prüfen.</div>';
+  byId("idResults").innerHTML = out;
+}
+
+/* ---------- DETAIL overlay ---------- */
+function openDetail(id){
+  var k = loadKeys().filter(function(x){ return x.id===id; })[0];
+  if(!k){ return; }
+  var photos = loadPhotos();
+  var ph = photos[id] || "";
+  var s = loadSettings();
+  var html =
+    '<div class="sheet-head"><h2>'+esc(k.name||"Ohne Namen")+'</h2><button class="x" onclick="closeOverlay(\'detailOverlay\')">✕</button></div>'+
+    (ph?'<img class="detail-photo" src="'+ph+'" alt="">':'')+
+    (k.note?'<div class="detail-note"><div class="lbl">Notiz</div><div style="margin-top:4px">'+esc(k.note)+'</div></div>':'')+
+    (k.ai ? renderAiBox(k.ai)
+          : ('<div class="notice">Für diesen Schlüssel gibt es noch keine KI-Analyse – sie wird zum Identifizieren gebraucht.'+
+             (s.apiKey?' <br><br><button class="btn btn-primary" style="margin-top:10px" onclick="reanalyse(\''+id+'\')">Analyse nachholen</button>':' Bitte erst einen API-Schlüssel in den Einstellungen eintragen.')+'</div>'));
+  html +=
+    '<div class="field" style="margin-top:16px"><label>Name bearbeiten</label><input type="text" id="editName" value="'+esc(k.name||"")+'"></div>'+
+    '<div class="field"><label>Notiz bearbeiten</label><textarea id="editNote">'+esc(k.note||"")+'</textarea></div>'+
+    '<div class="btn-row"><button class="btn btn-danger" onclick="askDelete(\''+id+'\')">Löschen</button>'+
+    '<button class="btn btn-primary" onclick="saveEdit(\''+id+'\')">Änderungen sichern</button></div>';
+  byId("detailSheet").innerHTML = html;
+  openOverlay("detailOverlay");
+}
+function reanalyse(id){
+  var photos = loadPhotos();
+  var ph = photos[id];
+  if(!ph) return;
+  byId("detailSheet").querySelector(".notice").innerHTML = '<div class="loading"><span class="spin dark"></span> Analysiere …</div>';
+  analyseKey(ph).then(function(ai){
+    var keys = loadKeys();
+    for(var i=0;i<keys.length;i++){ if(keys[i].id===id){ keys[i].ai = ai; } }
+    saveKeys(keys);
+    openDetail(id);
+    renderCollection();
+  }).catch(function(err){
+    alert("Analyse fehlgeschlagen: " + err.message);
+  });
+}
+function saveEdit(id){
+  var keys = loadKeys();
+  for(var i=0;i<keys.length;i++){
+    if(keys[i].id===id){
+      keys[i].name = byId("editName").value.trim();
+      keys[i].note = byId("editNote").value.trim();
+    }
+  }
+  saveKeys(keys);
+  renderCollection();
+  closeOverlay("detailOverlay");
+}
+
+/* ---------- delete confirm ---------- */
+var pendingDelete = null;
+function askDelete(id){
+  pendingDelete = id;
+  var k = loadKeys().filter(function(x){ return x.id===id; })[0];
+  byId("confirmText").textContent = '„'+((k&&k.name)||"Dieser Schlüssel")+'" wird dauerhaft entfernt.';
+  openOverlay("confirmOverlay");
+}
+function doDelete(){
+  if(!pendingDelete) return;
+  var keys = loadKeys().filter(function(x){ return x.id!==pendingDelete; });
+  var photos = loadPhotos();
+  delete photos[pendingDelete];
+  saveKeys(keys); savePhotos(photos);
+  pendingDelete = null;
+  closeOverlay("confirmOverlay");
+  closeOverlay("detailOverlay");
+  renderCollection();
+}
+
+/* ---------- overlays ---------- */
+function openOverlay(id){ byId(id).classList.add("open"); }
+function closeOverlay(id){ byId(id).classList.remove("open"); }
+
+/* ---------- settings ---------- */
+function openSettings(){
+  var s = loadSettings();
+  byId("setKey").value = s.apiKey || "";
+  byId("setWorker").value = s.workerUrl || "";
+  byId("setModel").value = s.model || "";
+  byId("testResult").innerHTML = "";
+  renderChangelog();
+  renderStorageStat();
+  openOverlay("settingsOverlay");
+}
+function persistSettingsFromInputs(){
+  saveSettings({
+    apiKey: byId("setKey").value.trim(),
+    workerUrl: byId("setWorker").value.trim(),
+    model: byId("setModel").value.trim() || DEFAULT_MODEL
+  });
+}
+function renderChangelog(){
+  var html = "";
+  CHANGELOG.forEach(function(c){ html += '<div class="ver"><b>'+esc(c.v)+'</b><span>'+esc(c.t)+'</span></div>'; });
+  byId("changelog").innerHTML = html;
+}
+function renderStorageStat(){
+  var keys = loadKeys();
+  byId("statKeys").textContent = keys.length + " Schlüssel erfasst";
+  var bytes = 0;
+  try{
+    bytes = (localStorage.getItem(K_PHOTOS)||"").length + (localStorage.getItem(K_KEYS)||"").length;
+  }catch(e){}
+  var mb = bytes/1048576;
+  var limit = 5; // konservativ
+  var pct = Math.min(100, Math.round(mb/limit*100));
+  byId("statBar").style.width = pct + "%";
+  byId("statBytes").textContent = mb.toFixed(2) + " MB belegt (Richtwert-Limit ca. " + limit + " MB)";
+}
+function testConnection(){
+  persistSettingsFromInputs();
+  byId("testResult").innerHTML = '<div class="loading"><span class="spin dark"></span> Teste …</div>';
+  callClaude({ userText:"Antworte nur mit dem Wort: OK", maxTokens:10 })
+    .then(function(txt){
+      byId("testResult").innerHTML = '<div class="notice" style="background:#eef6e8;border-color:#cfe3c0;color:#3f6a30">✅ Verbindung steht. Antwort: '+esc(txt.slice(0,40))+'</div>';
+    })
+    .catch(function(err){
+      byId("testResult").innerHTML = '<div class="errbox">'+esc(err.message)+'\n\nFalls dein Lagerfeld-Proxy ein anderes Anfrageformat erwartet, schick mir seinen Code – dann passe ich die App an.</div>';
+    });
+}
+
+/* ---------- init / events ---------- */
+function init(){
+  // Tabs
+  byId("tab-collection").onclick = function(){ showView("collection"); };
+  byId("tab-identify").onclick = function(){ resetIdentify(); showView("identify"); };
+
+  // Collection
+  byId("addBtn").onclick = function(){ resetAdd(); showView("add"); };
+
+  // Add
+  byId("addDrop").onclick = function(){ byId("addFile").click(); };
+  byId("addFile").onchange = onAddFile;
+  byId("addCancel").onclick = function(){ resetAdd(); showView("collection"); };
+  byId("addSave").onclick = saveNewKey;
+
+  // Identify
+  byId("idDrop").onclick = function(){ byId("idFile").click(); };
+  byId("idFile").onchange = onIdFile;
+
+  // Settings
+  byId("gearBtn").onclick = openSettings;
+  byId("setClose").onclick = function(){ persistSettingsFromInputs(); renderStorageStat(); closeOverlay("settingsOverlay"); };
+  byId("testBtn").onclick = testConnection;
+  ["setKey","setWorker","setModel"].forEach(function(idf){
+    byId(idf).addEventListener("change", persistSettingsFromInputs);
+  });
+
+  // Confirm
+  byId("confirmNo").onclick = function(){ pendingDelete=null; closeOverlay("confirmOverlay"); };
+  byId("confirmYes").onclick = doDelete;
+
+  // Tap backdrop to close overlays
+  ["detailOverlay","settingsOverlay","confirmOverlay"].forEach(function(ov){
+    byId(ov).addEventListener("click", function(e){
+      if(e.target === byId(ov)){
+        if(ov==="settingsOverlay"){ persistSettingsFromInputs(); }
+        closeOverlay(ov);
+      }
+    });
+  });
+
+  // First-run: pre-fill defaults so the proxy/model are ready
+  var s = loadSettings();
+  if(!localStorage.getItem(K_SET)){ saveSettings(s); }
+
+  renderCollection();
+}
+window.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
