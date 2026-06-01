@@ -179,7 +179,7 @@
   <!-- ADD -->
   <section class="view" id="view-add">
     <h2>Neuer Schlüssel</h2>
-    <p class="lead">Schlüssel flach von oben fotografieren, am besten auf einfarbigem Untergrund.</p>
+    <p class="lead">Für beste Bart-Erkennung: Schlüssel flach hinlegen, die <b>gezackte Seite (Bart) scharf und gut beleuchtet</b>, Bild möglichst formatfüllend, einfarbiger heller Untergrund.</p>
     <div class="picker">
       <div class="dropzone" id="addDrop">
         <div class="ico">📷</div>
@@ -202,7 +202,7 @@
   <!-- IDENTIFY -->
   <section class="view" id="view-identify">
     <h2>Schlüssel identifizieren</h2>
-    <p class="lead">Unbekannten Schlüssel fotografieren – ich vergleiche ihn mit deiner Sammlung.</p>
+    <p class="lead">Unbekannten Schlüssel fotografieren – am besten <b>genauso wie beim Erfassen</b> (Bart scharf, formatfüllend, heller Untergrund). Ich vergleiche ihn mit deiner Sammlung.</p>
     <div class="picker">
       <div class="dropzone" id="idDrop">
         <div class="ico">🔍</div>
@@ -277,8 +277,9 @@
    Architektur: Single-File index.html, GitHub Pages, KI via Cloudflare-Worker-Proxy → Anthropic API.
    Daten: localStorage (lokal-only in dieser Version). */
 
-var APP_VERSION = "v1";
+var APP_VERSION = "v2";
 var CHANGELOG = [
+  { v: "v2", t: "Bart-Erkennung verstärkt: schärferes Analyse-Foto, detaillierte Bart-Beschreibung (Zacken, Tiefenmuster, Seiten), direkter Foto-Vergleich beim Identifizieren." },
   { v: "v1", t: "Erstversion: Sammlung anlegen, Foto + KI-Analyse, Schlüssel gegen Sammlung identifizieren." }
 ];
 
@@ -331,6 +332,8 @@ function compressImage(file, maxEdge, quality){
   });
 }
 function dataUrlToBase64(d){ var i = d.indexOf(","); return i>=0 ? d.slice(i+1) : d; }
+function imgBlock(dataUrl){ return { type:"image", source:{ type:"base64", media_type:"image/jpeg", data: dataUrlToBase64(dataUrl) } }; }
+function txtBlock(t){ return { type:"text", text:t }; }
 
 /* ---------- Anthropic API via Worker ---------- */
 function callClaude(opts){
@@ -339,11 +342,16 @@ function callClaude(opts){
   if(!s.apiKey){ return Promise.reject(new Error("Kein API-Schlüssel hinterlegt. Bitte in den Einstellungen (⚙️) eintragen.")); }
   if(!s.workerUrl){ return Promise.reject(new Error("Keine Worker-URL hinterlegt.")); }
 
-  var content = [];
-  if(opts.imageDataUrl){
-    content.push({ type:"image", source:{ type:"base64", media_type:"image/jpeg", data: dataUrlToBase64(opts.imageDataUrl) } });
+  var content;
+  if(opts.content && opts.content.length){
+    content = opts.content;
+  }else{
+    content = [];
+    if(opts.imageDataUrl){
+      content.push(imgBlock(opts.imageDataUrl));
+    }
+    content.push({ type:"text", text: opts.userText });
   }
-  content.push({ type:"text", text: opts.userText });
 
   var body = {
     model: s.model || DEFAULT_MODEL,
@@ -426,14 +434,20 @@ function renderCollection(){
 /* ---------- AI: analyse a key photo ---------- */
 function analyseKey(imageDataUrl){
   var system =
-    "Du bist Experte für Schlüssel. Beschreibe den abgebildeten Schlüssel knapp und strukturiert für eine Wiedererkennungs-Datenbank. "+
-    "Antworte AUSSCHLIESSLICH mit einem JSON-Objekt mit genau diesen Feldern: "+
+    "Du bist Experte für Schlüssel. Untersuche das Bild sehr genau, besonders den BART (die gezahnte/eingeschnittene Seite), und beschreibe ihn so präzise wie irgend möglich für eine Wiedererkennungs-Datenbank. "+
+    "Sieh dir die Schneidkante Position für Position an: zähle die Einschnitte/Zacken und beschreibe den Tiefenverlauf von der Schulter (am Griff) bis zur Spitze. "+
+    "Antworte AUSSCHLIESSLICH mit einem JSON-Objekt mit genau diesen Feldern (deutsche Werte, kurze Strings): "+
     "typ (z.B. Zylinderschlüssel, Buntbartschlüssel, Möbel-/Schrankschlüssel, Vorhängeschloss-Schlüssel, Autoschlüssel, unbekannt), "+
-    "material_farbe, kopf_form (Form der Reide/des Griffs), "+
-    "bart (Einschnitte/Zackenprofil so genau wie sichtbar beschreiben), "+
+    "material_farbe, "+
+    "kopf_form (Form der Reide/des Griffs), "+
+    "seiten (einseitig, beidseitig oder Wendeschlüssel – falls erkennbar), "+
+    "bart_zacken (geschätzte Anzahl der Einschnitte/Zacken als Zahl oder kurze Angabe), "+
+    "bart_muster (Tiefenverlauf Schulter→Spitze in Worten, z.B. 'flach-tief-mittel-tief-flach'), "+
+    "bart_form (Kontur/Form der Schneide, zusätzliche Fräsungen, Bohrungen oder Längsrillen, soweit sichtbar), "+
     "praegung (exakt abgelesene Gravuren, Hersteller oder Nummern; sonst 'keine erkennbar'), "+
-    "besonderheiten. Keine Einleitung, keine Erklärung, nur das JSON.";
-  return callClaude({ system:system, userText:"Analysiere diesen Schlüssel.", imageDataUrl:imageDataUrl, maxTokens:600 })
+    "besonderheiten. "+
+    "Wenn ein Detail nicht sicher erkennbar ist, schreibe 'unklar'. Keine Einleitung, keine Erklärung, nur das JSON.";
+  return callClaude({ system:system, userText:"Analysiere diesen Schlüssel, mit Fokus auf den Bart.", imageDataUrl:imageDataUrl, maxTokens:900 })
     .then(function(txt){
       var obj = extractJson(txt);
       if(!obj){ throw new Error("Antwort der KI war nicht im erwarteten Format."); }
@@ -442,11 +456,15 @@ function analyseKey(imageDataUrl){
 }
 function renderAiBox(ai){
   if(!ai) return "";
-  function row(label, val){ if(!val) return ""; return '<dt>'+label+'</dt><dd>'+esc(val)+'</dd>'; }
+  function row(label, val){ if(val==null || val==="") return ""; return '<dt>'+label+'</dt><dd>'+esc(String(val))+'</dd>'; }
   return '<div class="ai-box"><span class="tag">KI-Analyse</span><dl>'+
     row("Typ", ai.typ)+
     row("Farbe/Material", ai.material_farbe)+
     row("Kopf/Reide", ai.kopf_form)+
+    row("Seiten", ai.seiten)+
+    row("Bart – Zacken", ai.bart_zacken)+
+    row("Bart – Muster", ai.bart_muster)+
+    row("Bart – Form", ai.bart_form)+
     row("Bart", ai.bart)+
     row("Prägung", ai.praegung)+
     row("Besonderes", ai.besonderheiten)+
@@ -481,8 +499,10 @@ function onAddFile(e){
   var f = e.target.files && e.target.files[0];
   if(!f) return;
   byId("addErr").innerHTML = "";
-  compressImage(f, 1024, 0.72).then(function(dataUrl){
-    addState.photo = dataUrl;
+  // Display-Version (klein, wird gespeichert) + Analyse-Version (scharf, nur für die KI)
+  Promise.all([ compressImage(f, 1024, 0.72), compressImage(f, 1568, 0.9) ]).then(function(arr){
+    var displayUrl = arr[0], sharpUrl = arr[1];
+    addState.photo = displayUrl;
     addState.ai = null;
     renderAddPicker();
     byId("addSave").disabled = false;
@@ -490,8 +510,8 @@ function onAddFile(e){
     var s = loadSettings();
     if(s.apiKey){
       addState.analyzing = true;
-      byId("addAiBox").innerHTML = '<div class="ai-box"><div class="loading"><span class="spin dark"></span> KI analysiert das Schlüsselprofil …</div></div>';
-      analyseKey(dataUrl).then(function(ai){
+      byId("addAiBox").innerHTML = '<div class="ai-box"><div class="loading"><span class="spin dark"></span> KI analysiert den Bart …</div></div>';
+      analyseKey(sharpUrl).then(function(ai){
         addState.ai = ai; addState.analyzing = false;
         byId("addAiBox").innerHTML = renderAiBox(ai);
       }).catch(function(err){
@@ -557,7 +577,7 @@ function onIdFile(e){
   if(!f) return;
   byId("idErr").innerHTML = "";
   byId("idResults").innerHTML = "";
-  compressImage(f, 1024, 0.72).then(function(dataUrl){
+  compressImage(f, 1568, 0.9).then(function(dataUrl){
     idState.photo = dataUrl;
     renderIdPicker();
   }).catch(function(err){
@@ -568,6 +588,7 @@ function onIdFile(e){
 function runMatch(){
   if(idState.running || !idState.photo) return;
   var keys = loadKeys();
+  var photos = loadPhotos();
   var withAi = keys.filter(function(k){ return k.ai; });
   byId("idErr").innerHTML = "";
   if(keys.length === 0){
@@ -579,24 +600,35 @@ function runMatch(){
     return;
   }
   idState.running = true;
-  byId("idResults").innerHTML = '<div class="loading"><span class="spin dark"></span> Vergleiche mit '+withAi.length+' erfassten Schlüsseln …</div>';
 
-  var list = withAi.map(function(k){
-    return { id:k.id, name:k.name||"(ohne Namen)", beschreibung:k.ai };
-  });
+  var PHOTO_CAP = 8; // bis hierher Fotos direkt mitschicken; darüber nur Beschreibungen
+  var usePhotos = withAi.length <= PHOTO_CAP;
+  byId("idResults").innerHTML = '<div class="loading"><span class="spin dark"></span> Vergleiche '+(usePhotos?'Fotos':'Beschreibungen')+' mit '+withAi.length+' erfassten Schlüsseln …</div>';
+
   var system =
-    "Du vergleichst einen unbekannten Schlüssel (Bild) mit bereits erfassten Schlüsseln (als JSON mit Beschreibungen). "+
-    "Finde die wahrscheinlichsten Übereinstimmungen. Gewichte vor allem Bart/Einschnitte und Prägung; Typ, Farbe und Kopfform als Zusatz. "+
+    "Du bist Experte für Schlüssel und sollst einen unbekannten Schlüssel den erfassten Schlüsseln zuordnen. "+
+    "ENTSCHEIDEND ist der Bart: Vergleiche die Schneidkanten Position für Position – Anzahl und Abfolge der Einschnitte/Zacken sowie der Tiefenverlauf von der Schulter zur Spitze. "+
+    "Typ, Farbe und Kopfform zählen nur als Zusatz. Achte auch auf Prägungen/Gravuren. "+
     "Antworte AUSSCHLIESSLICH mit einem JSON-Array (höchstens 3 Einträge), je Objekt: "+
-    "{\"id\": <id>, \"name\": <name>, \"confidence\": <0-100>, \"begruendung\": <ein kurzer Satz>}. "+
-    "Sortiere absteigend nach confidence. Wenn nichts plausibel passt, antworte mit []. Keine weiteren Texte.";
-  var userText = "Oben das Bild des unbekannten Schlüssels.\nHier die erfassten Schlüssel:\n" + JSON.stringify(list);
+    "{\"id\": <id>, \"name\": <name>, \"confidence\": <0-100>, \"begruendung\": <ein kurzer Satz, der die konkreten Bart-Merkmale nennt, die passen oder abweichen>}. "+
+    "Sortiere absteigend nach confidence. Wenn kein Bart überzeugend passt, antworte mit []. Keine weiteren Texte.";
 
-  callClaude({ system:system, userText:userText, imageDataUrl:idState.photo, maxTokens:700 })
+  var content = [];
+  content.push(txtBlock("UNBEKANNTER Schlüssel (Foto):"));
+  content.push(imgBlock(idState.photo));
+  content.push(txtBlock("ERFASSTE Schlüssel aus der Sammlung" + (usePhotos ? " (je Foto + Beschreibung):" : " (nur Beschreibungen):")));
+  withAi.forEach(function(k, i){
+    var meta = { id:k.id, name:(k.name||"(ohne Namen)"), beschreibung:k.ai };
+    content.push(txtBlock("#"+(i+1)+" "+JSON.stringify(meta)));
+    if(usePhotos && photos[k.id]){ content.push(imgBlock(photos[k.id])); }
+  });
+  content.push(txtBlock("Welche erfassten Schlüssel passen am ehesten zum unbekannten Schlüssel? Vergleiche vor allem die Bärte."));
+
+  callClaude({ system:system, content:content, maxTokens:1000 })
     .then(function(txt){
       idState.running = false;
       var arr = extractJson(txt);
-      renderMatchResults(arr);
+      renderMatchResults(arr, usePhotos, withAi.length);
     })
     .catch(function(err){
       idState.running = false;
@@ -604,7 +636,7 @@ function runMatch(){
       byId("idErr").innerHTML = '<div class="errbox">Abgleich fehlgeschlagen: '+esc(err.message)+'</div>';
     });
 }
-function renderMatchResults(arr){
+function renderMatchResults(arr, usePhotos, total){
   var photos = loadPhotos();
   var keysById = {};
   loadKeys().forEach(function(k){ keysById[k.id] = k; });
@@ -625,6 +657,9 @@ function renderMatchResults(arr){
         '<div class="conf"><i style="width:'+conf+'%"></i></div>'+
         '<div class="conf-label">'+conf+'% Übereinstimmung</div></div></button>';
     });
+  }
+  if(usePhotos === false){
+    out += '<div class="notice">Hinweis: Du hast mehr als 8 Schlüssel erfasst – zur Schonung von Tempo/Kosten wurde diesmal nur anhand der gespeicherten Beschreibungen verglichen, nicht Foto-an-Foto.</div>';
   }
   out += '<div class="notice">⚠️ KI-Schätzung anhand sichtbarer Merkmale – keine Garantie. Fast identische Schlüssel, die sich nur in feinen Frästiefen unterscheiden, lassen sich per Foto nicht sicher trennen. Im Zweifel am echten Schloss prüfen.</div>';
   byId("idResults").innerHTML = out;
