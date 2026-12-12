@@ -243,7 +243,7 @@
     </div>
     <div class="setrow">
       <label>KI-Modell</label>
-      <input type="text" id="setModel" placeholder="claude-sonnet-4-5-20250929">
+      <input type="text" id="setModel" placeholder="claude-sonnet-5-5">
     </div>
     <button class="btn btn-ghost" id="testBtn" style="margin-top:14px">🔌 Verbindung testen</button>
     <div id="testResult"></div>
@@ -277,8 +277,9 @@
    Architektur: Single-File index.html, GitHub Pages, KI via Cloudflare-Worker-Proxy → Anthropic API.
    Daten: localStorage (lokal-only in dieser Version). */
 
-var APP_VERSION = "v2";
+var APP_VERSION = "v3";
 var CHANGELOG = [
+  { v: "v3", t: "KI-Modell auf Claude Sonnet 5.5 umgestellt (das alte Modell wurde abgeschaltet)." },
   { v: "v2", t: "Bart-Erkennung verstärkt: schärferes Analyse-Foto, detaillierte Bart-Beschreibung (Zacken, Tiefenmuster, Seiten), direkter Foto-Vergleich beim Identifizieren." },
   { v: "v1", t: "Erstversion: Sammlung anlegen, Foto + KI-Analyse, Schlüssel gegen Sammlung identifizieren." }
 ];
@@ -288,7 +289,11 @@ var K_PHOTOS = "kk_photos_v1";  // id -> komprimiertes Bild (dataURL)
 var K_SET    = "kk_settings_v1";
 
 var DEFAULT_WORKER = "https://lagerfeld-proxy.hengsthansen.workers.dev/";
-var DEFAULT_MODEL  = "claude-sonnet-4-5-20250929";
+var DEFAULT_MODEL  = "claude-sonnet-5-5";
+// Abgeschaltete Modelle (seit 30.11.2026), die noch in den Einstellungen eines Geräts stehen können
+var RETIRED_MODELS = ["claude-sonnet-4-5-20250929", "claude-sonnet-4-5"];
+// Das Modell denkt vor der Antwort kurz nach – das zählt zum Limit mit, deshalb großzügig
+var MAX_TOKENS = 16000;
 
 var recognition = null; // (Konvention aus Lagerfeld – Sprachsteuerung hier nicht aktiv)
 
@@ -299,7 +304,10 @@ function loadPhotos(){ try{ return JSON.parse(localStorage.getItem(K_PHOTOS) || 
 function savePhotos(o){ localStorage.setItem(K_PHOTOS, JSON.stringify(o)); }
 function loadSettings(){
   var d = { apiKey:"", workerUrl:DEFAULT_WORKER, model:DEFAULT_MODEL };
-  try{ return Object.assign(d, JSON.parse(localStorage.getItem(K_SET) || "{}")); }catch(e){ return d; }
+  try{ Object.assign(d, JSON.parse(localStorage.getItem(K_SET) || "{}")); }catch(e){}
+  // Ein gespeichertes, inzwischen abgeschaltetes Modell automatisch durch das aktuelle ersetzen
+  if(RETIRED_MODELS.indexOf(d.model) !== -1){ d.model = DEFAULT_MODEL; }
+  return d;
 }
 function saveSettings(s){ localStorage.setItem(K_SET, JSON.stringify(s)); }
 
@@ -337,7 +345,7 @@ function txtBlock(t){ return { type:"text", text:t }; }
 
 /* ---------- Anthropic API via Worker ---------- */
 function callClaude(opts){
-  // opts: { system, userText, imageDataUrl(optional), maxTokens }
+  // opts: { system, userText, imageDataUrl(optional) }
   var s = loadSettings();
   if(!s.apiKey){ return Promise.reject(new Error("Kein API-Schlüssel hinterlegt. Bitte in den Einstellungen (⚙️) eintragen.")); }
   if(!s.workerUrl){ return Promise.reject(new Error("Keine Worker-URL hinterlegt.")); }
@@ -355,7 +363,7 @@ function callClaude(opts){
 
   var body = {
     model: s.model || DEFAULT_MODEL,
-    max_tokens: opts.maxTokens || 700,
+    max_tokens: MAX_TOKENS,
     messages: [{ role:"user", content: content }]
   };
   if(opts.system){ body.system = opts.system; }
@@ -375,24 +383,47 @@ function callClaude(opts){
       var data;
       try{ data = JSON.parse(txt); }catch(e){ throw new Error("Antwort nicht lesbar:\n" + txt.slice(0,300)); }
       if(data.error){ throw new Error("API-Fehler: " + (data.error.message || JSON.stringify(data.error))); }
+      if(data.stop_reason === "max_tokens"){ throw new Error("Die Antwort der KI wurde abgeschnitten – bitte noch einmal versuchen."); }
       var parts = (data.content || []).filter(function(b){ return b.type === "text"; }).map(function(b){ return b.text; });
       return parts.join("\n").trim();
     });
   });
 }
 
-/* Robustes JSON aus Modell-Antwort ziehen */
-function extractJson(text){
-  if(!text) return null;
-  var t = text.replace(/```json/gi, "```").split("```").join("").trim();
-  var startObj = t.indexOf("{"), startArr = t.indexOf("[");
-  var start = -1, openCh, closeCh;
-  if(startArr !== -1 && (startObj === -1 || startArr < startObj)){ start = startArr; openCh="["; closeCh="]"; }
-  else if(startObj !== -1){ start = startObj; openCh="{"; closeCh="}"; }
-  if(start === -1) return null;
-  var end = t.lastIndexOf(closeCh);
-  if(end <= start) return null;
-  try{ return JSON.parse(t.slice(start, end+1)); }catch(e){ return null; }
+/* Robustes JSON aus Modell-Antwort ziehen.
+   Das Modell schreibt das JSON manchmal erst nach etwas Vortext – deshalb wird der LETZTE
+   vollständige JSON-Wert der erwarteten Form gesucht: wantArray=true → Array aus Objekten
+   (auch leer), sonst ein einzelnes Objekt. */
+function isPlainObj(v){ return !!v && typeof v === "object" && !Array.isArray(v); }
+function jsonEnd(s, start){
+  var depth = 0, inStr = false;
+  for(var i = start; i < s.length; i++){
+    var c = s.charAt(i);
+    if(inStr){
+      if(c === "\\") i++;
+      else if(c === '"') inStr = false;
+    }
+    else if(c === '"') inStr = true;
+    else if(c === "{" || c === "[") depth++;
+    else if(c === "}" || c === "]"){ depth--; if(depth === 0) return i + 1; }
+  }
+  return -1;
+}
+function extractJson(text, wantArray){
+  var s = String(text || ""), found = null, i = 0;
+  var budget = 3000000;   // Schutz: bei kaputten Riesen-Antworten nicht endlos rechnen
+  function fits(v){ return wantArray ? (Array.isArray(v) && v.every(isPlainObj)) : isPlainObj(v); }
+  while(i < s.length && budget > 0){
+    var c = s.charAt(i);
+    if(c === "{" || c === "["){
+      var end = jsonEnd(s, i), val = null;
+      budget -= (end > 0 ? end : s.length) - i;
+      if(end > 0){ try{ val = JSON.parse(s.slice(i, end)); }catch(e){ val = null; } }
+      if(val && fits(val)){ found = val; i = end; continue; }
+    }
+    i++;
+  }
+  return found;
 }
 
 /* ---------- View switching ---------- */
@@ -447,9 +478,9 @@ function analyseKey(imageDataUrl){
     "praegung (exakt abgelesene Gravuren, Hersteller oder Nummern; sonst 'keine erkennbar'), "+
     "besonderheiten. "+
     "Wenn ein Detail nicht sicher erkennbar ist, schreibe 'unklar'. Keine Einleitung, keine Erklärung, nur das JSON.";
-  return callClaude({ system:system, userText:"Analysiere diesen Schlüssel, mit Fokus auf den Bart.", imageDataUrl:imageDataUrl, maxTokens:900 })
+  return callClaude({ system:system, userText:"Analysiere diesen Schlüssel, mit Fokus auf den Bart.", imageDataUrl:imageDataUrl })
     .then(function(txt){
-      var obj = extractJson(txt);
+      var obj = extractJson(txt, false);
       if(!obj){ throw new Error("Antwort der KI war nicht im erwarteten Format."); }
       return obj;
     });
@@ -624,10 +655,10 @@ function runMatch(){
   });
   content.push(txtBlock("Welche erfassten Schlüssel passen am ehesten zum unbekannten Schlüssel? Vergleiche vor allem die Bärte."));
 
-  callClaude({ system:system, content:content, maxTokens:1000 })
+  callClaude({ system:system, content:content })
     .then(function(txt){
       idState.running = false;
-      var arr = extractJson(txt);
+      var arr = extractJson(txt, true);
       renderMatchResults(arr, usePhotos, withAi.length);
     })
     .catch(function(err){
@@ -778,7 +809,7 @@ function renderStorageStat(){
 function testConnection(){
   persistSettingsFromInputs();
   byId("testResult").innerHTML = '<div class="loading"><span class="spin dark"></span> Teste …</div>';
-  callClaude({ userText:"Antworte nur mit dem Wort: OK", maxTokens:10 })
+  callClaude({ userText:"Antworte nur mit dem Wort: OK" })
     .then(function(txt){
       byId("testResult").innerHTML = '<div class="notice" style="background:#eef6e8;border-color:#cfe3c0;color:#3f6a30">✅ Verbindung steht. Antwort: '+esc(txt.slice(0,40))+'</div>';
     })
